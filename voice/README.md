@@ -22,7 +22,9 @@ In desktop Safari, open the same private HTTPS address and click **Test voice**.
 
 ### What runs
 
-With private HTTPS enabled, LiveKit uses UDP 8746 on the host's Tailscale address to discover a route for browsers that hide their local address. Its authenticated relay is restricted to the voice server on that host. Desktop-only installs keep voice on loopback.
+With private HTTPS enabled, LiveKit listens on UDP 8746 on the host's Tailscale address. Any peer that can reach this port can use STUN without signing in to discover its own network address. TURN requires authentication and only permits relaying to the voice server on that host. This configuration was tested with LiveKit Server 1.14.0.
+
+Without private HTTPS, the helper binds to loopback and the browser uses no STUN or TURN servers. The speech peer uses LiveKit's defaults, which can include public STUN servers.
 
 The private per-user install lives in `~/Library/Application Support/ceecee.dev`. Its `current` link selects a release. Each release has its own Python environment, models and frontend. The helper generates temporary keys per process and a short-lived token for each call. It binds desktop signaling to loopback and only opens mobile HTTPS on the owner's Tailscale address if a certificate is configured. The frontend folder contains a local capability after startup. Never share that folder. Share only the source checkout.
 

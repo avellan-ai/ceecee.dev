@@ -17,9 +17,10 @@ async def livekit_settings(address):
         config.update(json.loads(Path(path).read_text()))
         return Mock(returncode=None, wait=AsyncMock())
 
+    writer = Mock(close=Mock(), wait_closed=AsyncMock())
     with (
         patch("asyncio.create_subprocess_exec", side_effect=start),
-        patch("asyncio.open_connection", return_value=(None, AsyncMock())),
+        patch("asyncio.open_connection", return_value=(None, writer)),
     ):
         async with host.server("livekit-server", address, "test", "unused"):
             return config
