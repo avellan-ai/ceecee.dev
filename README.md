@@ -10,11 +10,11 @@ Point your coding assistant at [the ceecee.dev branch](https://github.com/avella
 
 > Install ceecee.dev on my Mac. Keep Stable as it is, run the voice check, and show me how to open it in Nightly.
 
-The [setup guide](voice/README.md) covers installation, mobile access and recovery. The first targets are Apple Silicon with T3 Code Nightly, Safari on iPhone and Chrome on Android. **Physical devices remain untested.** The Linux test host passed a source build and a local speech check. Chromium passed a real LiveKit call using synthetic audio. WebKit reached the pairing screen. Card tests used a simulated provider connection.
+The [setup guide](voice/README.md) covers installation, mobile access and recovery. The first targets are Apple Silicon with T3 Code Nightly, Safari on iPhone and Chrome on Android. On Linux, Chromium and desktop WebKit both sent synthetic speech through LiveKit and played the reply. **Calls with a real microphone in Mac Safari, Mac Nightly and on physical phones remain unverified.** Card tests used a simulated provider connection.
 
 ## Try it
 
-- Tap **Test voice** in the mobile browser to hear your words repeated before pairing.
+- Select **Test voice** in the browser and allow microphone access to hear your words repeated before pairing.
 - Open a paired thread and tap the waveform. Try “show me the code”, “open threads” or “back to live”.
 - Review your message or change a proposed answer before sending. T3 handles provider requests and approvals.
 

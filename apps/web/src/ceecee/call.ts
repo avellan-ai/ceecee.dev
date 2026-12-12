@@ -1,10 +1,21 @@
 import type { Room, RemoteTrack } from "livekit-client";
+import { MICROPHONE_PERMISSION_ERROR } from "@t3tools/client-runtime/voice-input";
+import { useGT, useMessages } from "gt-react";
 import { create } from "zustand";
 
 const topic = "ceecee.dev.v1";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-type Status = "idle" | "joining" | "live" | "reconnecting" | "ended" | "failed";
+type Status = "idle" | "requesting" | "joining" | "live" | "reconnecting" | "failed";
+type Problem =
+  | "permission"
+  | "missing"
+  | "microphone"
+  | "disconnected"
+  | "busy"
+  | "connection"
+  | "media";
+const startupTimeoutMs = 35_000;
 interface View {
   status: Status;
   mode: "live" | "code";
@@ -13,7 +24,7 @@ interface View {
   draft: { thread: string; text: string } | null;
   blocked: boolean;
   started: number;
-  problem: "microphone" | "connection" | null;
+  problem: Problem | null;
 }
 const initial: View = {
   status: "idle",
@@ -26,6 +37,33 @@ const initial: View = {
   problem: null,
 };
 export const useCall = create<View>(() => initial);
+export function useCallNotice() {
+  const gt = useGT();
+  const messages = useMessages();
+  const status = useCall((s) => s.status);
+  const problem = useCall((s) => s.problem);
+  switch (problem) {
+    case "permission":
+      return messages(MICROPHONE_PERMISSION_ERROR);
+    case "missing":
+      return gt`No microphone found.`;
+    case "microphone":
+      return gt`Could not access the microphone.`;
+    case "disconnected":
+      return gt`The microphone disconnected.`;
+    case "busy":
+      return gt`Another call is open. End it or try again in a moment.`;
+    case "connection":
+      return gt`Can’t reach the voice helper. Check that it’s running.`;
+    case "media":
+      return gt`The audio connection failed. Check your network and try again.`;
+  }
+  if (status === "requesting")
+    return gt`Allow microphone access in your browser to start the call.`;
+  if (status === "joining") return gt`Connecting…`;
+  if (status === "reconnecting") return gt`Reconnecting…`;
+  return null;
+}
 const update = useCall.setState;
 let session: SpeechCall | undefined;
 type Packet = { kind: "context" | "say" | "stop"; text: string };
@@ -55,12 +93,41 @@ class SpeechCall {
   receive: ((text: string) => void) | undefined;
   ready = false;
 
+  private timer?: number;
+  private failure: Problem = "permission";
+
   async start() {
+    // Ask on the click itself, before loading LiveKit or starting a room.
+    this.timer = window.setTimeout(() => this.fail(), startupTimeoutMs);
+    let input: MediaStream;
+    try {
+      input = await navigator.mediaDevices.getUserMedia({
+        // The speech peer takes mono. Stereo WebKit input can add noise during silence.
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "NotFoundError") return this.fail("missing");
+      if (name === "NotAllowedError" || name === "SecurityError") return this.fail("permission");
+      return this.fail("microphone");
+    }
+    if (session !== this) {
+      input.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    this.pending = input;
+    const mic = input.getAudioTracks()[0];
+    if (!mic || mic.readyState === "ended") return this.fail("missing");
+    const { signal } = this.abort;
+    mic.addEventListener("ended", () => this.fail("disconnected"), { once: true, signal });
+    window.clearTimeout(this.timer);
+    this.failure = "connection";
+    this.timer = window.setTimeout(() => this.fail(), startupTimeoutMs);
+    update({ status: "joining" });
     const { Room, RoomEvent, Track, setLogLevel } = await import("livekit-client");
-    if (this.abort.signal.aborted) return;
+    if (signal.aborted) return;
     setLogLevel("error");
     const room = (this.room = new Room({ disconnectOnPageLeave: true }));
-    const controller = this.abort;
     const close = () => this.fail();
     room.on(RoomEvent.Disconnected, close);
     room.on(RoomEvent.ParticipantDisconnected, (p) => {
@@ -120,15 +187,6 @@ class SpeechCall {
         this.receive?.(packet.text);
       }
     });
-    const input = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-    if (session !== this) {
-      input.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    this.pending = input;
-    const signal = controller.signal;
     const conf = await fetch("/ceecee.local.json", { cache: "no-store", signal });
     if (!conf.ok) throw new Error("No speech companion");
     const { base, access } = (await conf.json()) as { base: string; access: string };
@@ -140,17 +198,17 @@ class SpeechCall {
       headers: { "X-CeeCee": access },
       signal,
     });
+    if (res.status === 409) return this.fail("busy");
     if (!res.ok) throw new Error("Session unavailable");
     const { token } = (await res.json()) as { token: string };
     if (signal.aborted) return;
+    this.failure = "media";
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     await room.connect(endpoint.origin, token, { rtcConfig: { iceServers: [] } });
     if (signal.aborted) {
       await room.disconnect();
       return;
     }
-    const mic = input.getAudioTracks()[0];
-    if (!mic) throw new Error("No audio input");
     await room.localParticipant.publishTrack(mic, { source: Track.Source.Microphone });
     await Promise.race([
       ready.promise,
@@ -159,20 +217,19 @@ class SpeechCall {
       ),
     ]);
     if (session !== this) return;
+    window.clearTimeout(this.timer);
     this.ready = true;
     update({ status: "live", started: Date.now(), blocked: !room.canPlaybackAudio });
     this.sync();
   }
-  fail(error?: unknown) {
+  fail(problem: Problem = this.failure) {
     if (session !== this) return;
-    const denied =
-      error instanceof DOMException &&
-      ["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error.name);
     this.dispose();
-    update({ status: "failed", problem: denied ? "microphone" : "connection" });
+    update({ status: "failed", problem, blocked: false });
   }
   dispose() {
     if (session === this) session = undefined;
+    window.clearTimeout(this.timer);
     this.abort.abort();
     this.ready = false;
     this.receive = undefined;
@@ -197,13 +254,8 @@ class SpeechCall {
 export function startCall() {
   if (session) return;
   const next = (session = new SpeechCall());
-  update({ ...initial, status: "joining" });
-  const timer = window.setTimeout(() => next.fail(), 35000);
-  next.abort.signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
-  void next
-    .start()
-    .catch((error: unknown) => next.fail(error))
-    .finally(() => window.clearTimeout(timer));
+  update({ ...initial, status: "requesting" });
+  void next.start().catch(() => next.fail());
 }
 export function endCall() {
   session?.dispose();

@@ -33,6 +33,7 @@ import {
   stopSpeech,
   toggleMic,
   useCall,
+  useCallNotice,
 } from "./call";
 import { Cloud } from "./Cloud";
 
@@ -110,7 +111,8 @@ function Elapsed({ start }: { start: number }) {
 
 export function VoicePanel(props: Props) {
   const gt = useGT();
-  const { mode, status, muted, started, blocked, problem } = useCall();
+  const { mode, status, muted, started, blocked } = useCall();
+  const notice = useCallNotice();
   const live = mode === "live";
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const navigate = useNavigate();
@@ -254,7 +256,7 @@ export function VoicePanel(props: Props) {
     setTyped(text);
   }
   const heard = useStableCallback(command);
-  const binding = status === "joining" ? "joining" : "active";
+  const binding = status === "requesting" || status === "joining" ? "joining" : "active";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reset transcription when the active question changes
   useLayoutEffect(() => connectView(heard, target, binding), [target, binding, heard]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- speak a newly completed provider reply once, never the thread history
@@ -275,20 +277,11 @@ export function VoicePanel(props: Props) {
     }
     if (previous.loaded && previous.id !== props.reply?.id && reply) speak(reply);
   }, [autoSpeak, props.loaded, props.reply?.id, reply, status, q, target]);
-  const line =
-    problem === "microphone"
-      ? gt`Allow microphone access and try again.`
-      : problem
-        ? gt`Can’t reach the voice helper. Check that it’s running.`
-        : status === "joining"
-          ? gt`Connecting…`
-          : status === "reconnecting"
-            ? gt`Reconnecting…`
-            : props.busy
-              ? gt`Working in this thread…`
-              : q
-                ? gt`Your provider has a question.`
-                : reply || gt`Try “show me the code” or “open threads”.`;
+  const line = props.busy
+    ? gt`Working in this thread…`
+    : q
+      ? gt`Your provider has a question.`
+      : reply || gt`Try “show me the code” or “open threads”.`;
   const panel = (
     <section
       aria-label="ceecee.dev"
@@ -363,7 +356,7 @@ export function VoicePanel(props: Props) {
                   : "line-clamp-3 text-sm")
               }
             >
-              {note || line}
+              {notice ?? (note || line)}
             </p>
           </div>
         </div>

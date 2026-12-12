@@ -1,5 +1,5 @@
 import * as DateTime from "effect/DateTime";
-import { allowedThread, endCall, useCall } from "../ceecee/call";
+import { allowedThread, endCall, startCall, useCall } from "../ceecee/call";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -875,6 +875,36 @@ it("a delegated thread names its source by the environment's current name in bot
   await expect
     .element(page.getByText(/^From /), { timeout: 5_000 })
     .toHaveTextContent("From Render scenarios");
+});
+
+it("requests mono audio on the call gesture and releases a late grant without replacing a retry", async () => {
+  const first = Promise.withResolvers<MediaStream>();
+  using microphone = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockReturnValueOnce(first.promise)
+    .mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
+  const stream = new MediaStream();
+  const stop = vi.fn();
+  using _tracks = vi
+    .spyOn(stream, "getTracks")
+    .mockReturnValue([{ stop } as unknown as MediaStreamTrack]);
+  try {
+    startCall();
+    // No await here. Loading the SDK first can lose Safari's user gesture.
+    expect(microphone).toHaveBeenCalledExactlyOnceWith({
+      audio: expect.objectContaining({ channelCount: 1 }),
+    });
+    expect(useCall.getState().status).toBe("requesting");
+    endCall();
+    startCall();
+    await vi.waitFor(() => expect(useCall.getState().problem).toBe("permission"));
+    first.resolve(stream);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    expect(useCall.getState()).toMatchObject({ status: "failed", problem: "permission" });
+  } finally {
+    first.resolve(stream);
+    endCall();
+  }
 });
 
 it("keeps voice out of reserved and call threads", () => {

@@ -2,7 +2,7 @@
 
 Open the `ceecee.dev/nightly` checkout in your coding assistant and say **“Install ceecee.dev on my Mac. Keep Stable as it is, check the voice with test audio, then show me how to open it.”**
 
-The first desktop target is Apple Silicon with T3 Code Nightly. Mobile web targets Safari on iPhone and Chrome on Android. Physical phones and the Mac desktop have not been tested. The microphone test can run before pairing, so you can check the sound without sending a prompt to a provider.
+The first desktop target is Apple Silicon with T3 Code Nightly. Mobile web targets Safari on iPhone and Chrome on Android. A full call on physical phones, in Mac Safari or in Mac Nightly has not been verified. The microphone test can run before pairing, so you can check the sound without sending a prompt to a provider.
 
 ## For the installing assistant
 
@@ -12,11 +12,13 @@ The first desktop target is Apple Silicon with T3 Code Nightly. Mobile web targe
 4. In an ordinary thread, tap the waveform. Let the owner handle microphone consent and their own T3 login. Check “show me the code”, “open threads” and “back to live”. A spoken message stays editable until **Send** or “send it”. A provider question can be changed before sending. Approvals stay in T3. The workspace uses the active T3 theme background during a call, with a bundled image as fallback. End the call after testing.
 5. Report which paths actually passed and the one action the owner still needs, if any. Keep credentials, pairing links and audio out of chat, Git and logs.
 
-### Mobile web
+### Private web access
 
 On a private host with Tailscale already signed in, use `./install --cert PATH_TO_CERTIFICATE --key PATH_TO_PRIVATE_KEY` with existing PEM files for its Tailscale hostname. Only pass paths. No certificate is issued by this installer. If the private address is already available, open it directly on the phone. No phone build is needed. A fresh Mac without a private HTTPS certificate can still run Nightly locally. Do not publish a hostname, use a public tunnel or disable TLS checks.
 
 Use the same personal Tailscale login on the phone and host. Keep the host awake. Open its printed HTTPS address, tap **Test voice**, say a short phrase, listen for the echo and tap **End test**. This exercises the real LiveKit path without a provider. For work, use **Settings → Sharing & access → Authorized clients → Create link** in the intended T3 environment. Paste the private pairing link in **Add pairing link** on the phone. Use a T3 address reachable over private HTTPS from that phone. Leave unrelated network access unchanged. A phone’s background audio and lock-screen behavior depend on its browser.
+
+In desktop Safari, open the same private HTTPS address and click **Test voice**. Allow microphone access for this site. Wait for **Say a few words** before speaking. If the permission prompt is missing, check the site’s microphone permission in Safari and the browser’s microphone access in macOS. If the words appear without sound, choose **Enable audio** when offered. **End test** releases the microphone. No T3 pairing is needed for this test.
 
 ### What runs
 

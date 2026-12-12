@@ -4,12 +4,21 @@ import { AudioLines, PhoneOff, Volume2 } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Cloud } from "./Cloud";
-import { connectView, enablePlayback, endCall, speak, startCall, useCall } from "./call";
+import {
+  connectView,
+  enablePlayback,
+  endCall,
+  speak,
+  startCall,
+  useCall,
+  useCallNotice,
+} from "./call";
 
 /** Prove the microphone, private media path and speech peer before pairing with a provider. */
 export function Welcome() {
   const gt = useGT();
-  const { status, blocked, problem } = useCall();
+  const { status, blocked } = useCall();
+  const notice = useCallNotice();
   const [phrase, setPhrase] = useState("");
   const [open, setOpen] = useState(false);
   const [pairingError, setPairingError] = useState<string | null>(null);
@@ -37,15 +46,10 @@ export function Welcome() {
       <div className="grid max-w-sm gap-2">
         <h1 className="text-3xl font-medium tracking-tight text-ceecee">ceecee.dev</h1>
         <p className="min-h-12 leading-6 wrap-anywhere" role="status">
-          {problem === "microphone"
-            ? gt`Allow microphone access and try again.`
-            : problem
-              ? gt`Can’t reach the voice helper. Check that it’s running.`
-              : testing
-                ? status === "live"
-                  ? phrase || gt`Say a few words. I’ll repeat them back.`
-                  : gt`Connecting…`
-                : gt`Try my voice before connecting T3 Code.`}
+          {notice ??
+            (testing
+              ? phrase || gt`Say a few words. I’ll repeat them back.`
+              : gt`Try my voice before connecting T3 Code.`)}
         </p>
       </div>
       {testing ? (
