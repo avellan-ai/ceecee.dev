@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from aiohttp import ClientSession, WSMsgType, web
+from aiohttp import ClientSession, WSCloseCode, WSMsgType, web
 from room import Call
 from speech import Speech
 
@@ -151,7 +151,7 @@ async def forward(source, destination):
             break
 
 
-async def proxy(request):
+async def proxy(request, calls):
     # LiveKit v1 signals over a WebSocket, with separate validation/region probes.
     target = "http://" + SIGNAL + request.rel_url.raw_path_qs
     headers = {
@@ -174,20 +174,43 @@ async def proxy(request):
                     body=await result.read(),
                     content_type=result.content_type,
                 )
-        async with client.ws_connect(target, headers=headers) as upstream:
+        call = next(iter(calls), None)
+        connection = (
+            call.signal_opened(request.query.get("access_token", "")) if call else None
+        )
+        upstream = None
+        jobs = []
+        try:
+            upstream = await client.ws_connect(target, headers=headers)
             await downstream.prepare(request)
             jobs = [
                 asyncio.create_task(forward(src, dst))
                 for src, dst in [(upstream, downstream), (downstream, upstream)]
             ]
+            await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            upstream_failed = upstream is not None and upstream.close_code not in (
+                None,
+                WSCloseCode.OK,
+            )
             try:
-                await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
-            finally:
                 for job in jobs:
                     job.cancel()
                 await asyncio.gather(*jobs, return_exceptions=True)
-                await downstream.close()
-            return downstream
+                if downstream.prepared:
+                    await downstream.close()
+            finally:
+                # When LiveKit closes first, the browser's close code is only
+                # available after its handshake. Always unregister this socket.
+                if connection is not None:
+                    call.signal_closed(
+                        connection,
+                        normal=not upstream_failed
+                        and downstream.close_code == WSCloseCode.OK,
+                    )
+                if upstream is not None:
+                    await upstream.close()
+        return downstream
 
 
 def application(root, speech, base, key, secret, login, desktop_access, calls):
@@ -238,7 +261,13 @@ def application(root, speech, base, key, secret, login, desktop_access, calls):
         result.headers["X-Frame-Options"] = "DENY"
         return result
 
+    async def signal_route(request):
+        return await proxy(request, calls)
+
     async def session(request):
+        for current in tuple(calls):
+            if current.closed.is_set() and hasattr(current, "watcher"):
+                await asyncio.shield(current.watcher)
         if calls:
             return web.Response(status=409, headers=cors if desktop else {})
         call = Call(speech, key, secret)
@@ -291,8 +320,8 @@ def application(root, speech, base, key, secret, login, desktop_access, calls):
     app = web.Application(middlewares=[gate], client_max_size=32768)
     app.on_shutdown.append(shutdown)
     app.router.add_post("/voice/session", session)
-    app.router.add_route("*", "/rtc", proxy)
-    app.router.add_route("*", "/rtc/{path:.*}", proxy)
+    app.router.add_route("*", "/rtc", signal_route)
+    app.router.add_route("*", "/rtc/{path:.*}", signal_route)
     app.router.add_get("/{path:.*}", serve)
     return app
 

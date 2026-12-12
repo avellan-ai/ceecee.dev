@@ -5,6 +5,7 @@ import json
 import secrets
 from datetime import timedelta
 
+from jwt import InvalidTokenError
 from livekit import api, rtc
 
 TOPIC = "ceecee.dev.v1"
@@ -18,7 +19,8 @@ class Call:
         self.speech, self.key, self.secret = speech, key, secret
         self.room = rtc.Room()
         self.closed = asyncio.Event()
-        self.joined = asyncio.Event()
+        self._pending_signals = set()
+        self._client_left = False
         self.tasks = set()
         self.playback = None
         self.listener = None
@@ -54,6 +56,35 @@ class Call:
             await self.room.local_participant.publish_track(track, options)
         return self.token(CLIENT)
 
+    def signal_opened(self, token):
+        if self.closed.is_set() or self.listener is not None:
+            return None
+        # A reconnect can use a refreshed token. Only count sockets belonging to
+        # this room's browser, and distinguish simultaneous uses of one token.
+        try:
+            claims = api.TokenVerifier(self.key, self.secret).verify(token)
+        except (InvalidTokenError, ValueError):
+            return None
+        if (
+            claims.identity != CLIENT
+            or not claims.video
+            or not claims.video.room_join
+            or claims.video.room != self.name
+        ):
+            return None
+        connection = object()
+        self._pending_signals.add(connection)
+        return connection
+
+    def signal_closed(self, connection, *, normal):
+        if connection not in self._pending_signals:
+            return
+        self._pending_signals.remove(connection)
+        # Failed ICE need not produce a participant-left event. A dropped
+        # transport can reconnect unless the browser explicitly left.
+        if not self._pending_signals and (normal or self._client_left):
+            self.closed.set()
+
     def spawn(self, job):
         task = asyncio.create_task(job)
         self.tasks.add(task)
@@ -66,12 +97,21 @@ class Call:
             self.closed.set()
 
     def left(self, participant):
-        if participant.identity == CLIENT:
+        if participant.identity != CLIENT:
+            return
+        if not self._pending_signals:
             self.closed.set()
+        elif participant.disconnect_reason == rtc.DisconnectReason.CLIENT_INITIATED:
+            # A replacement socket may still publish. Remember the departure
+            # until the last pending socket closes or a microphone arrives.
+            self._client_left = True
 
     def subscribed(self, track, publication, participant):
+        if self.closed.is_set():
+            return
         if participant.identity == CLIENT and track.kind == rtc.TrackKind.KIND_AUDIO:
-            self.joined.set()
+            self._pending_signals.clear()
+            self._client_left = False
             self.spawn(
                 self.room.local_participant.publish_data(
                     json.dumps({"kind": "ready"}),
@@ -91,7 +131,8 @@ class Call:
 
     def received(self, packet):
         if (
-            packet.topic != TOPIC
+            self.closed.is_set()
+            or packet.topic != TOPIC
             or not packet.participant
             or packet.participant.identity != CLIENT
         ):
@@ -153,17 +194,22 @@ class Call:
         await self.source.wait_for_playout()
 
     async def run(self):
+        # A browser can leave before publishing its microphone. Honor a
+        # disconnect immediately, retaining a deadline for abandoned sessions.
+        def expire_without_audio():
+            if self.listener is None:
+                self.closed.set()
+
+        expiry = asyncio.get_running_loop().call_later(45, expire_without_audio)
         try:
-            async with asyncio.timeout(45):
-                await self.joined.wait()
             await self.closed.wait()
-        except TimeoutError:
-            pass
         finally:
+            expiry.cancel()
             await self.close()
 
     async def close(self):
         self.closed.set()
+        self._pending_signals.clear()
         for task in list(self.tasks):
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
