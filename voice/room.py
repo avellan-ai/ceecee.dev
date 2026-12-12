@@ -1,8 +1,9 @@
 """One private LiveKit room for the browser and its local speech peer."""
+
 import asyncio
-from datetime import timedelta
 import json
 import secrets
+from datetime import timedelta
 
 from livekit import api, rtc
 
@@ -30,11 +31,20 @@ class Call:
 
     def token(self, identity):
         grants = api.VideoGrants(
-            room_join=True, room=self.name, can_publish=True, can_subscribe=True,
-            can_publish_data=True, can_publish_sources=["microphone"],
+            room_join=True,
+            room=self.name,
+            can_publish=True,
+            can_subscribe=True,
+            can_publish_data=True,
+            can_publish_sources=["microphone"],
         )
-        return (api.AccessToken(self.key, self.secret).with_identity(identity)
-                .with_ttl(timedelta(seconds=90)).with_grants(grants).to_jwt())
+        return (
+            api.AccessToken(self.key, self.secret)
+            .with_identity(identity)
+            .with_ttl(timedelta(seconds=90))
+            .with_grants(grants)
+            .to_jwt()
+        )
 
     async def start(self, url):
         async with asyncio.timeout(15):
@@ -62,9 +72,14 @@ class Call:
     def subscribed(self, track, publication, participant):
         if participant.identity == CLIENT and track.kind == rtc.TrackKind.KIND_AUDIO:
             self.joined.set()
-            self.spawn(self.room.local_participant.publish_data(
-                json.dumps({"kind": "ready"}), reliable=True, topic=TOPIC, destination_identities=[CLIENT],
-            ))
+            self.spawn(
+                self.room.local_participant.publish_data(
+                    json.dumps({"kind": "ready"}),
+                    reliable=True,
+                    topic=TOPIC,
+                    destination_identities=[CLIENT],
+                )
+            )
             if self.listener:
                 self.listener.cancel()
             self.listener = self.spawn(self.listen(track))
@@ -75,7 +90,11 @@ class Call:
         self.source.clear_queue()
 
     def received(self, packet):
-        if packet.topic != TOPIC or not packet.participant or packet.participant.identity != CLIENT:
+        if (
+            packet.topic != TOPIC
+            or not packet.participant
+            or packet.participant.identity != CLIENT
+        ):
             return
         if len(packet.data) > 4096:
             return
@@ -99,18 +118,26 @@ class Call:
 
     async def listen(self, track):
         stream = self.speech.recognizer.create_stream()
-        audio = rtc.AudioStream(track, sample_rate=16000, num_channels=1, frame_size_ms=80)
+        audio = rtc.AudioStream(
+            track, sample_rate=16000, num_channels=1, frame_size_ms=80
+        )
         scope = self.context
         try:
             async for event in audio:
                 if scope != self.context:
                     stream = self.speech.recognizer.create_stream()
                     scope = self.context
-                text = await asyncio.to_thread(self.speech.decode, stream, bytes(event.frame.data))
+                text = await asyncio.to_thread(
+                    self.speech.decode, stream, bytes(event.frame.data)
+                )
                 if text and scope and scope == self.context:
                     await self.room.local_participant.publish_data(
-                        json.dumps({"kind": "heard", "text": text[:650], "context": scope}),
-                        reliable=True, topic=TOPIC, destination_identities=[CLIENT],
+                        json.dumps(
+                            {"kind": "heard", "text": text[:650], "context": scope}
+                        ),
+                        reliable=True,
+                        topic=TOPIC,
+                        destination_identities=[CLIENT],
                     )
         finally:
             await audio.aclose()
@@ -119,8 +146,10 @@ class Call:
         rate, pcm = await asyncio.to_thread(self.speech.synthesize, text)
         step = rate // 50
         for pos in range(0, len(pcm), step):
-            chunk = pcm[pos:pos+step]
-            await self.source.capture_frame(rtc.AudioFrame(chunk.tobytes(), rate, 1, len(chunk)))
+            chunk = pcm[pos : pos + step]
+            await self.source.capture_frame(
+                rtc.AudioFrame(chunk.tobytes(), rate, 1, len(chunk))
+            )
         await self.source.wait_for_playout()
 
     async def run(self):

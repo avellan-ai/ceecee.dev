@@ -183,6 +183,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    the variables and Settings -> Appearance can override them at runtime. The
    default stacks are mirrored in `appearanceFonts.ts`. */
 @theme {
+  --color-ceecee: #75ded0;
+  --color-voice-canvas: #0b0d0e;
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono:
@@ -2867,4 +2869,34 @@ code {
 
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* T3 owns the chosen theme and its asset URL. Limit the bundled artwork to a call. */
+[data-ceecee-work] [data-workspace-area="conversation"] {
+  background-image: var(--theme-background-image, url("/ceecee.webp"));
+  background-position: center bottom;
+  background-size: 100% auto;
+  background-repeat: no-repeat;
+}
+
+/* Keep the call legible when the user's workspace is light. Code inherits their theme. */
+[data-ceecee="live"],
+[data-ceecee="welcome"] {
+  color-scheme: dark;
+  --contrast-foreground: #f5f8f8;
+  --contrast-muted-foreground: #b4bec1;
+  --contrast-secondary-foreground: #f5f8f8;
+  --contrast-accent-foreground: #f5f8f8;
+  --contrast-card-foreground: #f5f8f8;
+  --contrast-placeholder: #9caaac;
+  --contrast-border: #31393a;
+  --contrast-input: #3f4a4c;
+  --contrast-accent: #293233;
+  --secondary: #252e2f;
+  --primary: #75ded0;
+  --primary-foreground: #06241e;
+  --muted: #242a2a;
+  --background: #0b0d0e;
+  --card: #171b1c;
+  color: var(--contrast-foreground);
 }

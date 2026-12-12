@@ -1,0 +1,17 @@
+[Unit]
+Description=ceecee.dev private voice and web frontend
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/ceecee.dev/current/start
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+TimeoutStopSec=18
+
+[Install]
+WantedBy=default.target

@@ -6977,7 +6977,6 @@
   "ae659281075cedc6": "コンピューターが接続されていません",
   "3ad17519c118edf8": "電源を入れ直すか、別のコンピューターを接続してください。",
   "1fa714c0c7855545": "エージェントはあなたのコンピューターで実行されます。",
-  "5ba39b13f1bfe4f5": "エージェントはあなたのコンピューターで実行されます。まずそのコンピューターで T3 Code を起動してください。",
   "0e2f68b7c6915c72": "環境を開く",
   "6b4bbecf3df324fa": "サインインを再試行",
   "83be7aade7ff6360": "サインイン済み",
@@ -15127,7 +15126,15 @@
   "e05df18a60c4310e": "共有ポリシー",
   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
   "4105164e21ea3baf": "ホストの電源モニター",
@@ -20442,7 +20449,6 @@
   "5d79960ab601b701": "ショートカットを選択",
   "2fbd421139ce3c29": "戻る",
   "c4828c33d09ed09c": "進む",
-  "18600b36873c0a35": "T3 Code ホーム",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22318,8 +22324,46 @@
   "aefb74928bd5de6a": "対応済みにする",
   "4412f47232ce48f8": "引き継ぐ",
   "079c938b15263152": [
-    ["count", "plural", { "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"]
+      }
+    ]
   ],
   "41c31c6ea26aba37": "整理",
-  "cdba86ce40c29852": "引き継ぐ"
+  "cdba86ce40c29852": "引き継ぐ",
+  "d0e1b8e452c917a4": "Call CeeCee",
+  "1f37effd4f391bc2": "Review the current draft or approval in Code before sending.",
+  "9a438a2f283ffb7e": "No matching thread here. Try “show threads”.",
+  "50a50f4880c39b6e": "Open Code to review this thread.",
+  "7d5cf36bf28bdccb": "Pick one of the listed answers.",
+  "2cf3e94f07499233": "Allow microphone access and try again.",
+  "3719c2b2f25f6d05": "Can’t reach the voice helper. Check that it’s running.",
+  "8d5b22519a2354b3": "Working in this thread…",
+  "927846826fc82b0e": "Your provider has a question.",
+  "517101430a0f77a4": "Try “show me the code” or “open threads”.",
+  "e0843c4aaaf429aa": "Show threads",
+  "2809aeaf6482b9b8": "Your answer",
+  "2f0681049dad8f1b": "Use my own words",
+  "0abcca5b370f4952": "Message to the provider",
+  "59f7ca2f76f2fb03": "Speak or type a message",
+  "fa081cfca6657e83": "Unmute",
+  "fdacfa462e6fa207": "Mute",
+  "ff8fb65849d17b46": "Read replies aloud",
+  "cc542f625db37f50": "End call",
+  "9a06fd459ce858b9": "Live",
+  "f1a1d5bbe0c78854": "Code",
+  "93e4a07e309e75d8": "Which thread?",
+  "5536b6ffc0e02e95": "Send answer",
+  "65e08b1a94fe4b30": "Enable audio",
+  "6c8397d987f7219d": "Unmute",
+  "37f2d4fa6c2d16fa": "Mute",
+  "9e4a42a0469241e9": "Say a few words. I’ll repeat them back.",
+  "5cd0621c110d077f": "Try my voice before connecting T3 Code.",
+  "1bd3c06fda010f6d": "End test",
+  "9d4620bfe0e1bde0": "Test voice",
+  "ef372ae81e3062c2": "On your computer, open T3 Code → Settings → Sharing & access → Authorized clients. Create a link, then add it here.",
+  "f756ad789fdefe70": "This test stays out of your threads."
 }

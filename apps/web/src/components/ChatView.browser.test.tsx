@@ -1,6 +1,15 @@
+import * as DateTime from "effect/DateTime";
+import { allowedThread, endCall, useCall } from "../ceecee/call";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
+import {
+  NodeId,
+  RuntimeRequestId,
+  TurnItemId,
+  ORCHESTRATION_V2_WS_METHODS,
+  ThreadId,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
@@ -27,6 +36,7 @@ import {
   rejectPendingCommand,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { act, render, stubGlobal } from "../../test/render";
 
@@ -865,4 +875,136 @@ it("a delegated thread names its source by the environment's current name in bot
   await expect
     .element(page.getByText(/^From /), { timeout: 5_000 })
     .toHaveTextContent("From Render scenarios");
+});
+
+it("keeps voice out of reserved and call threads", () => {
+  expect(allowedThread("reserved-test", "hello", ["reserved"])).toBe(false);
+  expect(allowedThread("other", " Voice call · sample")).toBe(false);
+  expect(allowedThread("other", "Working on voice calls")).toBe(true);
+});
+
+function withQuestion(): FakeThread {
+  const thread = threadWithHistory("decisions", 1);
+  const requestId = RuntimeRequestId.make("style-choice");
+  const nodeId = NodeId.make("style-choice");
+  const createdAt = DateTime.makeUnsafe("2026-10-09T00:00:00.000Z");
+  return {
+    ...thread,
+    runtimeRequests: [
+      {
+        id: requestId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt,
+        resolvedAt: null,
+      },
+    ],
+    items: [
+      ...thread.items,
+      {
+        id: TurnItemId.make("style-choice"),
+        nodeId,
+        requestId,
+        threadId: thread.id,
+        runId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 2,
+        status: "completed",
+        title: null,
+        startedAt: createdAt,
+        completedAt: createdAt,
+        updatedAt: createdAt,
+        type: "user_input_request",
+        questions: [
+          {
+            id: "color",
+            header: "Theme",
+            question: "Which accent?",
+            options: [
+              { label: "Mint", description: "Cool green" },
+              { label: "Amber", description: "Warm gold" },
+            ],
+            multiSelect: false,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+async function openChat(thread: FakeThread) {
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  return render(<AppRoot router={router} />, { router: false });
+}
+
+it("uses the T3 question draft across Live and Code and submits the correction once", async () => {
+  const thread = withQuestion();
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openChat(thread);
+  await expect.element(page.getByRole("button", { name: "Call CeeCee" })).toBeVisible();
+  await act(() => useCall.setState({ status: "live", started: 1790000000000 }));
+  try {
+    const panel = page.getByRole("region", { name: "ceecee.dev" });
+    await expect.element(panel.getByText("Which accent?")).toBeVisible();
+    await panel.getByRole("button", { name: /Mint/ }).click();
+    await expect
+      .element(panel.getByRole("button", { name: /Mint/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "Code", exact: true }).click();
+    await expect.element(panel).toHaveAttribute("data-ceecee", "code");
+    await expect
+      .element(panel.getByRole("button", { name: /Mint/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "Live", exact: true }).click();
+    await userEvent.fill(panel.getByRole("textbox", { name: "Your answer" }), "A darker teal");
+    const responses = () =>
+      dispatchedCommands().filter((cmd) => cmd.type === "runtime-request.respond");
+    expect(responses()).toHaveLength(0);
+    await panel.getByRole("button", { name: "Send answer" }).click();
+    await vi.waitFor(() => expect(responses()).toHaveLength(1));
+    expect(responses()[0]).toMatchObject({
+      threadId: thread.id,
+      requestId: "style-choice",
+      answers: { color: "A darker teal" },
+    });
+  } finally {
+    await act(() => endCall());
+  }
+});
+
+it("keeps voice drafts in their thread and only dispatches on Send", async () => {
+  const thread = threadWithHistory("walkthrough", 1);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openChat(thread);
+  await expect.element(page.getByRole("button", { name: "Call CeeCee" })).toBeVisible();
+  await act(() => useCall.setState({ status: "live", started: 1790000000000 }));
+  try {
+    const panel = page.getByRole("region", { name: "ceecee.dev" });
+    const draft = panel.getByRole("textbox", { name: "Message to the provider" });
+    await userEvent.fill(draft, "Explain the change");
+    await panel.getByRole("button", { name: "Code", exact: true }).click();
+    await expect.element(draft).toHaveValue("Explain the change");
+    await panel.getByRole("button", { name: "Live", exact: true }).click();
+    const sent = () => dispatchedCommands().filter((cmd) => cmd.type === "message.dispatch");
+    expect(sent()).toHaveLength(0);
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ threadId: thread.id, text: "Explain the change" });
+  } finally {
+    await act(() => endCall());
+  }
 });

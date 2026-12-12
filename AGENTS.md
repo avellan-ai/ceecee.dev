@@ -1,3 +1,7 @@
+# ceecee.dev installation
+
+For a request to install ceecee.dev, follow [voice/README.md](voice/README.md) first. Use the root installer. Keep Stable, other voice services and T3 data intact. The source is public. Keep local build output, host configuration, pairing links and credentials private. The development notes below describe upstream T3 Code.
+
 # T3 Code
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.

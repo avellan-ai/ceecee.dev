@@ -1,0 +1,19 @@
+#!/bin/bash
+# Run from the ceecee.dev voice branch. Only install missing Mac prerequisites.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+if [[ "$(uname)" == Darwin ]]; then
+  if [[ "$(uname -m)" != arm64 ]]; then
+    echo "This installer targets Apple Silicon. The private web app also works without a Mac install." >&2
+    exit 1
+  fi
+  for item in uv:uv livekit-server:livekit npm:node; do
+    if ! command -v "${item%:*}" >/dev/null; then
+      command -v brew >/dev/null || { echo "Install Homebrew from brew.sh, then run the installer again." >&2; exit 1; }
+      brew install "${item#*:}"
+    fi
+  done
+fi
+exec uv run --no-project --python 3.12 voice/install.py "$@"

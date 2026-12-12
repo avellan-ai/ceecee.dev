@@ -1,4 +1,5 @@
 """Local speech. No account, transcript files, or connection to the T3 provider."""
+
 from pathlib import Path
 
 import numpy as np
@@ -22,16 +23,22 @@ class Speech:
             tokens=str(voice / "tokens.txt"),
             data_dir=str(voice / "espeak-ng-data"),
         )
-        self.voice = sherpa.OfflineTts(sherpa.OfflineTtsConfig(
-            model=sherpa.OfflineTtsModelConfig(vits=vits, num_threads=2),
-        ))
+        self.voice = sherpa.OfflineTts(
+            sherpa.OfflineTtsConfig(
+                model=sherpa.OfflineTtsModelConfig(vits=vits, num_threads=2),
+            )
+        )
 
     def synthesize(self, text):
         audio = self.voice.generate(text)
-        return audio.sample_rate, (np.clip(audio.samples, -1, 1) * 32767).astype(np.int16)
+        return audio.sample_rate, (np.clip(audio.samples, -1, 1) * 32767).astype(
+            np.int16
+        )
 
     def decode(self, stream, pcm):
-        stream.accept_waveform(16000, np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768)
+        stream.accept_waveform(
+            16000, np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+        )
         while self.recognizer.is_ready(stream):
             self.recognizer.decode_stream(stream)
         if self.recognizer.is_endpoint(stream):

@@ -1,3 +1,5 @@
+import { CallButton, VoicePanel } from "../ceecee/Voice";
+import { allowedThread, useCall } from "../ceecee/call";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -594,6 +596,7 @@ export default function ChatView(props: ChatViewProps) {
     embedded: parentPanel,
   } = props;
   const embedded = parentPanel !== undefined;
+  const calling = useCall((s) => s.status !== "idle");
   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
@@ -1310,7 +1313,10 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelState = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+  // A modal sheet would trap focus behind the full-window call.
+  const voicePanelFillsWidth = calling && !embedded && prefersPlanSidebarSheet;
+  const shouldUsePlanSidebarSheet =
+    prefersPlanSidebarSheet && !voicePanelFillsWidth && rightPanelState.maximized !== true;
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
@@ -1356,7 +1362,9 @@ export default function ChatView(props: ChatViewProps) {
   const canMaximizeRightPanel = rightPanelOpen;
   // An embedded side chat has no panel; a stale maximized flag would hide its own column.
   const rightPanelMaximized =
-    !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
+    !embedded &&
+    canMaximizeRightPanel &&
+    (voicePanelFillsWidth || rightPanelState.maximized === true);
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
@@ -3944,10 +3952,67 @@ export default function ChatView(props: ChatViewProps) {
   } = activeThread;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
 
+  const voiceAvailable =
+    !embedded && !backgroundThread && allowedThread(threadId, activeThread.title);
+  const voiceDocked = rightPanelOpen && rightPanelPresent;
+  const voicePanel =
+    calling && voiceAvailable ? (
+      <VoicePanel
+        key={routeThreadKey}
+        environmentId={environmentId}
+        activeThreadId={activeThreadId}
+        activePendingUserInput={activePendingUserInput}
+        supportsQuestionAttachments={supportsQuestionAttachments}
+        title={activeThread.title}
+        canSend={canOperateThread && !activePendingApproval && !activeEnvironmentUnavailable}
+        responding={activePendingIsResponding}
+        busy={phase === "running" || phase === "connecting"}
+        loaded={serverProjection != null}
+        reply={serverProjection?.messages.findLast(
+          (entry) => entry.role === "assistant" && !entry.streaming && entry.text.trim().length > 0,
+        )}
+        docked={voiceDocked}
+        onDiff={addDiffSurfaceStable}
+        onToggle={onSelectActivePendingUserInputOptionStable}
+        onEdit={onChangeActivePendingUserInputCustomAnswer}
+        onAdvance={onAdvanceActivePendingUserInputStable}
+        onBack={onPreviousActivePendingUserInputQuestionStable}
+        onSend={(text) => {
+          const ctx = composerRef.current?.getSendContext();
+          if (
+            !ctx ||
+            ctx.prompt.trim() ||
+            ctx.answeringPendingUserInput ||
+            ctx.shownPendingApprovalIds.length ||
+            ctx.files.length ||
+            ctx.images.length ||
+            ctx.previewAnnotations.length ||
+            ctx.reviewComments.length ||
+            ctx.terminalContexts.length ||
+            ctx.threadContexts.length ||
+            ctx.environmentContexts.length ||
+            queuedRunEdit.isEditing ||
+            text.startsWith("/") ||
+            currentRouteThreadKeyRef.current !== routeThreadKey
+          )
+            return false;
+          void onComposerSendStable(undefined, "auto", "foreground", undefined, {
+            prompt: text,
+            sendContext: { ...ctx, prompt: text },
+          });
+          return true;
+        }}
+      />
+    ) : null;
+
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+      data-ceecee-work={voicePanel ? "" : undefined}
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background",
+        voicePanel && !voiceDocked && "max-sm:flex-col",
+      )}
     >
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
@@ -3993,6 +4058,7 @@ export default function ChatView(props: ChatViewProps) {
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {voiceAvailable ? <CallButton /> : null}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
@@ -4734,10 +4800,18 @@ export default function ChatView(props: ChatViewProps) {
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
         >
-          {rightPanelContent}
+          {voicePanel && voiceDocked ? (
+            <div className="flex size-full min-h-0 flex-col">
+              <div className="relative min-h-0 flex-1">{rightPanelContent}</div>
+              {voicePanel}
+            </div>
+          ) : (
+            rightPanelContent
+          )}
         </ChatRightPanel>
       ) : null}
 
+      {voiceDocked ? null : voicePanel}
       <RevertConfirmHost
         threadKey={routeThreadKey}
         environmentId={environmentId}
