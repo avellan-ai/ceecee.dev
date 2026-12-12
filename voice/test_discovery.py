@@ -31,7 +31,16 @@ class DiscoveryTest(unittest.IsolatedAsyncioTestCase):
         settings = await livekit_settings(host.LOOPBACK)
         self.assertFalse(settings.get("turn", {}).get("enabled"))
         self.assertFalse(settings["rtc"].get("stun_servers"))
+        self.assertTrue(settings["rtc"]["enable_loopback_candidate"])
         self.assertEqual(settings["rtc"]["ips"]["includes"], ["127.0.0.1/32"])
+
+    async def test_private_media_binds_only_the_advertised_address(self):
+        address = "192.0.2.17"
+        settings = await livekit_settings(address)
+        rtc = settings["rtc"]
+        self.assertEqual(rtc["node_ip"], address)
+        self.assertEqual(rtc["ips"]["includes"], [f"{address}/32"])
+        self.assertFalse(rtc["enable_loopback_candidate"])
 
     async def test_discovery_is_private_and_cannot_relay_to_other_hosts(self):
         address = "192.0.2.17"

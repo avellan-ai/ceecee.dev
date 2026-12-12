@@ -92,17 +92,18 @@ async def owner(peer, login):
 
 @contextlib.asynccontextmanager
 async def server(binary, ip, key, secret):
-    ips = [LOOPBACK] if ip == LOOPBACK else [LOOPBACK, ip]
     settings = {
         "port": 17890,
         "bind_addresses": [LOOPBACK],
         "keys": {key: secret},
         "rtc": {
             "node_ip": ip,
-            "enable_loopback_candidate": True,
+            # LiveKit rewrites each listener to node_ip. If two sockets become
+            # one ICE candidate, the loopback socket can win and strand VPN peers.
+            "enable_loopback_candidate": ip == LOOPBACK,
             "udp_port": 17892,
             "tcp_port": 0,
-            "ips": {"includes": [f"{addr}/32" for addr in ips]},
+            "ips": {"includes": [f"{ip}/32"]},
         },
         "logging": {"level": "error"},
     }
