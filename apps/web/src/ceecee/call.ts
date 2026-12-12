@@ -200,11 +200,17 @@ class SpeechCall {
     });
     if (res.status === 409) return this.fail("busy");
     if (!res.ok) throw new Error("Session unavailable");
-    const { token } = (await res.json()) as { token: string };
+    const { token, useServerIce } = (await res.json()) as { token: string; useServerIce?: boolean };
     if (signal.aborted) return;
     this.failure = "media";
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
-    await room.connect(endpoint.origin, token, { rtcConfig: { iceServers: [] } });
+    // An explicit empty list overrides LiveKit's discovery servers. Keep it
+    // for local-only and older helpers, which otherwise offer public STUN.
+    await room.connect(
+      endpoint.origin,
+      token,
+      useServerIce === true ? undefined : { rtcConfig: { iceServers: [] } },
+    );
     if (signal.aborted) {
       await room.disconnect();
       return;

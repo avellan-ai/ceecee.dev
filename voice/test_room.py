@@ -180,6 +180,14 @@ async def serve_helper(app):
 
 
 class SignalingProxyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_session_reports_whether_the_server_provides_private_ice(self):
+        for enabled in (False, True):
+            async with self.proxy_session(use_server_ice=enabled) as fixture:
+                _, start, _, _ = fixture
+                async with await start() as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertIs((await response.json())["useServerIce"], enabled)
+
     async def test_overlapping_connections_keep_the_call_until_the_last_close(self):
         for reconnect, first, upstream in product((False, True), (0, 1), (False, True)):
             with self.subTest(reconnect=reconnect, first=first, upstream=upstream):
@@ -255,7 +263,7 @@ class SignalingProxyTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await start()).status, 200)
 
     @asynccontextmanager
-    async def proxy_session(self):
+    async def proxy_session(self, *, use_server_ice=False):
         async def echo(request):
             ws = web.WebSocketResponse()
             await ws.prepare(request)
@@ -293,6 +301,7 @@ class SignalingProxyTest(unittest.IsolatedAsyncioTestCase):
             "",
             "local",
             calls,
+            use_server_ice=use_server_ice,
         )
         helper.middlewares.insert(0, observe)
         async with TestServer(upstream) as server, serve_helper(helper) as client:

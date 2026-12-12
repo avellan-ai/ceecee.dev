@@ -106,6 +106,23 @@ async def server(binary, ip, key, secret):
         },
         "logging": {"level": "error"},
     }
+    if ip != LOOPBACK:
+        # Browsers can hide every local address behind mDNS. LiveKit's UDP
+        # listener lets them discover a route on the same private network.
+        peer = ipaddress.IPv4Network(f"{ip}/32")
+        others = ipaddress.IPv4Network("0.0.0.0/0").address_exclude(peer)
+        # LiveKit falls back to public STUN when a join omits UDP TURN.
+        settings["rtc"]["stun_servers"] = [f"{ip}:{PORT}"]
+        settings["turn"] = {
+            "enabled": True,
+            "bind_addresses": [ip],
+            "udp_port": PORT,
+            "tls_port": 0,
+            # LiveKit limits local relays to its media ports. Also exclude
+            # every other host, including addresses outside private ranges.
+            "allow_restricted_peer_cidrs": [str(peer)],
+            "deny_peer_cidrs": [str(net) for net in others] + ["::/0"],
+        }
     with tempfile.TemporaryDirectory(prefix="ceecee-") as directory:
         config = Path(directory) / "room.yaml"
         config.write_text(json.dumps(settings))
@@ -127,8 +144,13 @@ async def server(binary, ip, key, secret):
                     except OSError:
                         await asyncio.sleep(0.1)
                 else:
+                    ports = (
+                        "17890 and 17892"
+                        if ip == LOOPBACK
+                        else f"17890, 17892 and UDP {PORT}"
+                    )
                     raise RuntimeError(
-                        "Local LiveKit failed to start. Check ports 17890 and 17892."
+                        f"Local LiveKit failed to start. Check ports {ports}."
                     )
             yield worker
         finally:
@@ -213,7 +235,18 @@ async def proxy(request, calls):
         return downstream
 
 
-def application(root, speech, base, key, secret, login, desktop_access, calls):
+def application(
+    root,
+    speech,
+    base,
+    key,
+    secret,
+    login,
+    desktop_access,
+    calls,
+    *,
+    use_server_ice=False,
+):
     access = secrets.token_urlsafe(32)
     authority = base.split("//", 1)[1]
     desktop = not login
@@ -287,7 +320,8 @@ def application(root, speech, base, key, secret, login, desktop_access, calls):
             raise
         call.watcher = asyncio.create_task(watch())
         return web.json_response(
-            {"token": token}, headers=cors if desktop else {"Cache-Control": "no-store"}
+            {"token": token, "useServerIce": use_server_ice},
+            headers=cors if desktop else {"Cache-Control": "no-store"},
         )
 
     async def serve(request):
@@ -368,7 +402,17 @@ async def main(folder, binary, cert, key_file):
 
         async def serve(base, addr, port, context=None, user=""):
             runner = web.AppRunner(
-                application(root, speech, base, key, secret, user, access, calls),
+                application(
+                    root,
+                    speech,
+                    base,
+                    key,
+                    secret,
+                    user,
+                    access,
+                    calls,
+                    use_server_ice=ip != LOOPBACK,
+                ),
                 access_log=None,
                 shutdown_timeout=3,
             )
